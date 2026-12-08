@@ -20,15 +20,20 @@ After the **1.7** update, that logic was tightened so only the **low three bits*
 
 So anything on **Vehicles (bit 3)** and above—including the layers many players care about for cars, props, and custom content—**no longer gets decal-capable materials** the way it did before the patch. Mods and assets that relied on those layers can look “stuck” until materials are rebuilt with different rules.
 
-**Legacy Decal Patch** hooks the same decision point vanilla uses (`ManagedBatchSystem.MaterialKey.receivesDecals`) and replaces the `& 7` rule with **your** enabled-bit mask from mod settings.
+**Legacy Decal Patch** hooks the same decision point vanilla uses (`ManagedBatchSystem.MaterialKey.receivesDecals`) and replaces the `& 7` rule with **your** enabled-bit mask from mod settings, plus a few material filters described below.
 
 ## What this mod does
 
-1. **Patch** — For each material, a mesh receives decals if its layer mask is unset (`-1`, same as vanilla) **or** if **any enabled bit** in your settings intersects the mesh’s `decalLayerMask`.
-2. **Settings** — Under **Options → Legacy Decal Patch → Decal patch**, choose which decal layer bits may receive decals (defaults enable only the six **named** game layers: Terrain, Roads, Buildings, Vehicles, Creatures, Other — mask bits 0–5, `0x3F`).
-3. **Apply** — After changing toggles, press **Apply decal layer changes**. The mod invalidates cached batch materials and triggers a managed-batch rebuild so the new rules apply **in the current city** without a full save reload.
+1. **Patch** — Redirects the `receivesDecals` getter on `ManagedBatchSystem.MaterialKey` (`ManagedBatchDecalReceivePatches`). When mod settings are loaded, a mesh is marked as a decal receiver only if **all** of these are true:
+   - The material has **none** of the shader keywords `_ANIM_HIERARCHY_PIVOT`, `_IMPOSTORMAPPINGTYPE_HEMI_OCTAHEDRAL`, or `_DISABLE_DECALS`.
+   - The material template name does **not** start with `Veg` (vegetation templates are excluded).
+   - **Layer mask:** `decalLayerMask == -1` (unset, same special case as vanilla) **or** `(decalLayerMask & enabledLayers) != 0` for your settings mask. A mask of **`0`** never receives decals.
 
-Unset layer mask (`-1`) still counts as receiving decals, matching vanilla’s special case.
+   If settings are not ready yet (`LegacyDecalPatchModData` is unavailable), the redirect defers to vanilla’s original getter unchanged.
+
+2. **Settings** — Under **Options → Legacy Decal Patch → Decal patch**, choose which decal layer bits may receive decals. Defaults enable the six **named** game layers (Terrain, Roads, Buildings, Vehicles, Creatures, Other — bits 0–5, `0x3F`). Additional toggles cover bits **6–31** for reserved / future layers.
+
+3. **Apply** — After changing toggles, press **Apply decal layer changes**. The mod invalidates cached batch materials and triggers a managed-batch rebuild so the new rules apply **in the current city** without a full save reload.
 
 ## Requirements
 
@@ -40,7 +45,7 @@ Subscribe or build from [CS2-LegacyDecalPatchMod](https://github.com/klyte45/CS2
 
 ## Technical note
 
-The mod uses a Harmony redirect on the `receivesDecals` getter during `CreateBatch` / material creation. It does **not** change decal projection tools themselves—only which meshes the pipeline marks as decal receivers when materials are built.
+Implementation lives in `Overrides/ManagedBatchDecalReceivePatches.cs`: a Harmony redirect on `MaterialKey.receivesDecals` during managed-batch material creation. The mod does **not** change decal projection tools—only which meshes the pipeline marks as decal receivers when materials are built, subject to the keyword, vegetation, and layer-mask rules above.
 
 ## License / source
 
